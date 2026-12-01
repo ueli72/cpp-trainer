@@ -838,6 +838,8 @@ class MainWindow(QMainWindow):
         self.current_lesson = None      # z. B. "01-eingabe/02-summe"
         self.proc = None                # laufender trainer-Prozess
         self.agent_proc = None          # laufender Agent-Prozess
+        self._proc_aborted = False      # Prozess per Abbrechen-Knopf beendet
+        self._kill_timer = None         # 2. Versuch (SIGKILL) nach 2 s
         self.last_output = ""           # letzte Ausgabe (für den Agenten)
         self.zusatz_ausgabe = None      # zusätzliches Ausgabe-Feld (Einstellungen)
         self.progress = self._load_progress()
@@ -930,7 +932,15 @@ class MainWindow(QMainWindow):
         cl = QVBoxLayout(console_page)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.addWidget(self.console, 1)
-        cl.addWidget(self.console_input)
+        input_row = QHBoxLayout()
+        input_row.addWidget(self.console_input, 1)
+        self.btn_abort = QPushButton("⏹ Abbrechen")
+        self.btn_abort.setToolTip(
+            "Laufenden Vorgang beenden (Starten/Testen/Kompilieren)")
+        self.btn_abort.setEnabled(False)
+        self.btn_abort.clicked.connect(self.abort_proc)
+        input_row.addWidget(self.btn_abort)
+        cl.addLayout(input_row)
         self.bottom.addTab(console_page, "Konsole")
         self.bottom.addTab(self.build_agent_panel(), "Agent")
         btn_clear_view = QPushButton("🧹")
@@ -1301,6 +1311,7 @@ class MainWindow(QMainWindow):
         for b in (self.btn_build, self.btn_test, self.btn_run, self.btn_reset):
             b.setEnabled(not busy)
         self.console_input.setEnabled(busy)
+        self.btn_abort.setEnabled(busy and self.proc is not None)
         self.agent_send_btn.setEnabled(self.agent_proc is None and not busy)
 
     def setze_zusatz_ausgabe(self, widget):
@@ -1358,9 +1369,17 @@ class MainWindow(QMainWindow):
             self.zusatz_ausgabe.write(data)
 
     def _proc_finished(self, code, _status):
+        if self._kill_timer is not None:
+            self._kill_timer.stop()
+            self._kill_timer = None
         self.console.flush()
-        color = "#2e7d32" if code == 0 else "#c62828"
-        self.console.write_line(f"== beendet (Exit-Code {code}) ==", color=color)
+        if self._proc_aborted:
+            self._proc_aborted = False
+            self.console.write_line("== abgebrochen ==", color=SCHEME["warn"])
+        else:
+            color = "#2e7d32" if code == 0 else "#c62828"
+            self.console.write_line(f"== beendet (Exit-Code {code}) ==",
+                                    color=color)
         kind = getattr(self, "proc_kind", "")
         lesson = getattr(self, "proc_lesson", None)
         self.proc = None
@@ -1417,6 +1436,32 @@ class MainWindow(QMainWindow):
                 self.console.write_line("🎉 Alle Tests bestanden!",
                                         color="#2e7d32")
 
+    def abort_proc(self):
+        """Laufenden Vorgang abbrechen (Abbrechen-Knopf an der Konsole)."""
+        proc = self.proc
+        if proc is None:
+            return
+        self._proc_aborted = True
+        self.console.write_line("== Abbruch angefordert ==",
+                                color=SCHEME["warn"])
+        proc.terminate()          # SIGTERM — ordentlich beenden
+        if self._kill_timer is not None:
+            self._kill_timer.stop()
+        self._kill_timer = QTimer(self)
+        self._kill_timer.setSingleShot(True)
+        self._kill_timer.timeout.connect(self._proc_force_kill)
+        self._kill_timer.start(2000)
+
+    def _proc_force_kill(self):
+        """2. Versuch: Programm ignoriert SIGTERM → hart töten (SIGKILL)."""
+        proc = self.proc
+        if proc is None or proc.state() == QProcess.ProcessState.NotRunning:
+            return
+        self.console.write_line(
+            "== reagiert nicht — Abbruch wird erzwungen ==",
+            color=SCHEME["warn"])
+        proc.kill()               # SIGKILL
+
     def send_console_input(self):
         """Zeile aus der Eingabezeile an das laufende Programm weiterreichen."""
         line = self.console_input.text()
@@ -1463,9 +1508,12 @@ class MainWindow(QMainWindow):
 
     def do_run(self):
         bin_path = os.path.join(LEKTIONEN_DIR, self.current_lesson, "build", "app")
+        # "exec" ersetzt die bash durch das Übungsprogramm, damit der
+        # Abbrechen-Knopf das Programm selbst trifft (und nicht nur die
+        # bash-Hülle, die dann als Waisenprozess weiterliefe).
         cmd = ["/bin/bash", "-c", " ".join([
             shlex.quote(TRAINER), "build", shlex.quote(self.current_lesson),
-            "&&", shlex.quote(bin_path)])]
+            "&&", "exec", shlex.quote(bin_path)])]
         self.run_process(cmd, kind="run", lesson=self.current_lesson,
                          interactive=True,
                          header="\n== Starten (interaktiv — Eingaben unten tippen) ==")
