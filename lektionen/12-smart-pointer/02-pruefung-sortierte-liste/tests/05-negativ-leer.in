@@ -1,0 +1,5 @@
+remove 4
+print
+add -2 0 -5
+print
+end
