@@ -1,0 +1,8 @@
+ib 1
+ib 2
+remove 7
+show
+remove 1
+remove 2
+show
+exitSafe

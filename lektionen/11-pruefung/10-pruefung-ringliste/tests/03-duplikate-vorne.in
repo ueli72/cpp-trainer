@@ -1,0 +1,7 @@
+ib 5
+ib 3
+ie 5
+show
+remove 5
+show
+exitSafe
