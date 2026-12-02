@@ -1,0 +1,1 @@
+std::vector<unsigned int> perfect_number(unsigned int num);

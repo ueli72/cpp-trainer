@@ -1,0 +1,3 @@
+enter commands, any of 
+create <L> | pop | insert <W> <T> | show | exit | before <W1> <T1> <W2> <T2>
+false

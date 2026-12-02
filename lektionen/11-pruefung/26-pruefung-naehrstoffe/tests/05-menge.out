@@ -1,0 +1,11 @@
+Choose the operation
+constructor: test the Nutrients constructor
+add: test the Nutrients operator+
+multiply: test the Nutrients operator*
+show: find an ingredient and display its reference nutritional values
+quantity: compute the nutritional facts of an ingredient given a quantity
+recipe: build a recipe and compute the total nutrients
+
+Enter an ingredient name and a quantity in grams separated by a space, e.g. 'pasta 80' 
+Valid ingredients [ butter egg flour pasta sugar ]
+pasta (80.0g) carbs=20.0g, proteins=4.0g, fats=0.8g, energy=103.2kcals
