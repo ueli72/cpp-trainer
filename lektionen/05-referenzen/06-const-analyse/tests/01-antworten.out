@@ -1,0 +1,5 @@
+1: a=ok b=definiert c=liefert i+1 als Kopie
+2: a=verletzt b=- c=-
+3: a=ok b=definiert c=erhoeht i und liefert neuen Wert
+4: a=ok b=undefiniert c=-
+5: a=ok b=definiert c=erhoeht i und liefert const-Referenz auf i
