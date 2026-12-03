@@ -146,6 +146,20 @@ vergleich() {
   diff -q -B <(sed -e 's/[[:space:]]*$//' "$1") <(sed -e 's/[[:space:]]*$//' "$2") >/dev/null
 }
 
+# zeigt eine Ausgabedatei eingerückt; hängt immer einen Zeilenumbruch an und
+# markiert, wenn die Datei selbst nicht mit \n endet (sonst "klebt" die Anzeige)
+zeige_datei() {
+  local f="$1"
+  [ -s "$f" ] || return 0
+  if [ -n "$(tail -c 1 "$f")" ]; then
+    # Datei endet ohne \n → letzte Zeile nicht abschließen, stattdessen markieren
+    awk 'NR>1{print "    | " p} {p=$0} END{printf "    | %s", p}' "$f"
+    printf '%s%s%s\n' "$C_GELB" " ⚠ kein Zeilenumbruch am Dateiende (\n fehlt)" "$C_RESET"
+  else
+    awk '{print "    | " $0}' "$f"
+  fi
+}
+
 cmd_list() {
   printf '%s%s%s\n' "$C_FETT" "Lektionen in lektionen/<thema>/<lektion>:" "$C_RESET"
   local found=0 d rel ntests
@@ -259,12 +273,12 @@ cmd_test() {
       fi
       if [ -s "$err" ]; then
         printf '%s    Fehlerausgabe (stderr):%s\n' "$C_GRAU" "$C_RESET"
-        sed 's/^/    | /' "$err"
+        zeige_datei "$err"
       fi
       printf '%s    Erwartete Ausgabe:%s\n' "$C_GRAU" "$C_RESET"
-      sed 's/^/    | /' "$out_file"
+      zeige_datei "$out_file"
       printf '%s    Tatsächliche Ausgabe:%s\n' "$C_GRAU" "$C_RESET"
-      sed 's/^/    | /' "$got"
+      zeige_datei "$got"
     fi
   done
   echo ""
