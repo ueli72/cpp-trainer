@@ -85,7 +85,8 @@ try:
                                  QMessageBox,
                                  QComboBox,
                                  QDialog, QHBoxLayout,
-                                 QLabel, QLineEdit, QMainWindow, QPlainTextEdit,
+                                 QInputDialog, QLabel, QLineEdit, QMainWindow,
+                                 QPlainTextEdit,
                                  QPushButton, QSpinBox, QSplitter, QTabWidget,
                                  QTextBrowser, QTreeWidget, QTreeWidgetItem,
                                  QVBoxLayout, QWidget, QTextEdit)
@@ -225,6 +226,20 @@ def lesson_title(lesson_dir):
     except OSError:
         pass
     return os.path.basename(lesson_dir)
+
+
+def _neue_datei_pruefen(name):
+    """Dateinamen für „Neue Datei" prüfen. Liefert (ok, fehlergrund)."""
+    name = (name or "").strip()
+    if not name:
+        return False, "Bitte einen Dateinamen eingeben."
+    if os.path.basename(name) != name or name in (".", ".."):
+        return False, "Nur ein Dateiname ohne Pfad — z. B. helfer.h"
+    if not name.endswith((".cpp", ".h", ".hpp")):
+        return False, ("Nur .cpp / .h / .hpp anlegen — sonst zeigt die "
+                       "Reiterleiste die Datei nicht, bzw. der Trainer "
+                       "kompiliert sie nicht.")
+    return True, ""
 
 
 def console_color(line):
@@ -919,6 +934,17 @@ class MainWindow(QMainWindow):
         self.tabs.setFont(monospace(self.sizes["editor"]))
         self.tabs.setDocumentMode(True)
         self.tabs.currentChanged.connect(self.update_undo_redo_buttons)
+        # „+" rechts in der Reiterleiste: neue Datei in der Lektion anlegen.
+        # (Corner-Widget statt leerem Reiter, damit die bestehende
+        #  Reiter-Logik — currentChanged, Undo/Redo — unverändert bleibt.)
+        self.btn_neue_datei = QPushButton("+")
+        self.btn_neue_datei.setToolTip(
+            "Neue Datei in dieser Lektion anlegen (.cpp/.h/.hpp)")
+        self.btn_neue_datei.setFlat(True)
+        self.btn_neue_datei.setFixedWidth(32)
+        self.btn_neue_datei.setFont(monospace(self.sizes["editor"]))
+        self.btn_neue_datei.clicked.connect(self.neue_datei_dialog)
+        self.tabs.setCornerWidget(self.btn_neue_datei, Qt.Corner.TopRightCorner)
         center_layout.addWidget(self.tabs, 1)
 
         self.bottom = QTabWidget()
@@ -1063,41 +1089,10 @@ class MainWindow(QMainWindow):
         self.current_lesson = rel
         ldir = os.path.join(LEKTIONEN_DIR, rel)
 
-        # Alte Tabs aushängen, aber die Editoren behalten: Undo-/Redo-Verlauf,
-        # Cursor- und Scrollposition bleiben pro Aufgabe erhalten.
-        while self.tabs.count():
-            self.tabs.removeTab(self.tabs.count() - 1)
-
-        # Tabs: main.cpp zuerst, dann Rest
-        files = sorted(glob.glob(os.path.join(ldir, "*.cpp"))) + \
-                sorted(glob.glob(os.path.join(ldir, "*.h")))
-        files.sort(key=lambda p: (os.path.basename(p) != "main.cpp", p))
-
-        editoren = self._editor_cache.get(rel)
-        if editoren is None:
-            editoren = [self._erzeuge_editor(p) for p in files]
-            self._editor_cache[rel] = editoren
-        else:
-            # Extern geändert (z. B. in VSCodium)? Dann die Ansicht auffrischen.
-            for editor, path in zip(editoren, files):
-                mtime = self._datei_mtime(path)
-                if mtime == self._editor_mtimes.get(path):
-                    continue
-                if editor.document().isModified():
-                    self.console.write_line(
-                        f"Hinweis: {os.path.basename(path)} wurde außerhalb "
-                        "geändert — beim nächsten Speichern gewinnt der Stand "
-                        "im Editor.", color=SCHEME["warn"])
-                else:
-                    try:
-                        with open(path, encoding="utf-8") as f:
-                            editor.setPlainText(f.read())
-                    except OSError as e:
-                        self.console.write_line(
-                            f"Datei konnte nicht gelesen werden: {e}",
-                            color=SCHEME["error"])
-                self._editor_mtimes[path] = mtime
-        self._editoren_einhaengen(editoren)
+        # Reiter neu aufbauen — Editoren bleiben pro Pfad erhalten:
+        # Undo-/Redo-Verlauf, Cursor- und Scrollposition bleiben pro Aufgabe
+        # erhalten; neue Dateien („+" oder VSCodium) werden ergänzt.
+        self._tabs_auffrischen(ldir)
 
         # Aufgabe
         try:
@@ -1145,6 +1140,109 @@ class MainWindow(QMainWindow):
     def _editoren_einhaengen(self, editoren):
         for editor in editoren:
             self.tabs.addTab(editor, os.path.basename(str(editor.property("path"))))
+
+    # ------------------------------------------------------------ neue Datei
+
+    @staticmethod
+    def _lektionsdateien(ldir):
+        """Quelldateien der Lektion: main.cpp zuerst, dann Rest."""
+        files = sorted(glob.glob(os.path.join(ldir, "*.cpp"))) + \
+                sorted(glob.glob(os.path.join(ldir, "*.h"))) + \
+                sorted(glob.glob(os.path.join(ldir, "*.hpp")))
+        files.sort(key=lambda p: (os.path.basename(p) != "main.cpp", p))
+        return files
+
+    def _tabs_auffrischen(self, ldir):
+        """Datei-Reiter der Lektion neu aufbauen (main.cpp zuerst).
+
+        Editoren werden pro Pfad wiederverwendet; neue Dateien (frisch über
+        „+" oder in VSCodium angelegt) werden ergänzt, extern geänderte
+        frisch eingelesen.
+        """
+        while self.tabs.count():
+            self.tabs.removeTab(self.tabs.count() - 1)
+
+        files = self._lektionsdateien(ldir)
+        vorhanden = {str(e.property("path")): e
+                     for e in self._editor_cache.get(self.current_lesson, [])}
+        editoren = []
+        for path in files:
+            editor = vorhanden.pop(path, None)
+            if editor is None:
+                editor = self._erzeuge_editor(path)
+            else:
+                self._editor_extern_pruefen(editor, path)
+            editoren.append(editor)
+        self._editor_cache[self.current_lesson] = editoren
+        self._editoren_einhaengen(editoren)
+
+    def _editor_extern_pruefen(self, editor, path):
+        """Extern geändert (z. B. in VSCodium)? Dann die Ansicht auffrischen."""
+        mtime = self._datei_mtime(path)
+        if mtime == self._editor_mtimes.get(path):
+            return
+        if editor.document().isModified():
+            self.console.write_line(
+                f"Hinweis: {os.path.basename(path)} wurde außerhalb "
+                "geändert — beim nächsten Speichern gewinnt der Stand "
+                "im Editor.", color=SCHEME["warn"])
+        else:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    editor.setPlainText(f.read())
+            except OSError as e:
+                self.console.write_line(
+                    f"Datei konnte nicht gelesen werden: {e}",
+                    color=SCHEME["error"])
+        self._editor_mtimes[path] = mtime
+
+    def neue_datei_dialog(self):
+        """„+" in der Reiterleiste: leere Datei in der Lektion anlegen."""
+        if not self.current_lesson:
+            self.console.write_line(
+                "Erst eine Lektion laden, dann eine neue Datei anlegen.",
+                color=SCHEME["warn"])
+            return
+        ldir = os.path.join(LEKTIONEN_DIR, self.current_lesson)
+
+        name, ok = QInputDialog.getText(
+            self, "Neue Datei",
+            "Dateiname (z. B. helfer.h oder rechner.cpp):")
+        if not ok:
+            return
+        gut, grund = _neue_datei_pruefen(name)
+        if not gut:
+            self.console.write_line(f"Neue Datei: {grund}",
+                                    color=SCHEME["error"])
+            return
+        name = name.strip()
+        path = os.path.join(ldir, name)
+        if os.path.exists(path):
+            self.console.write_line(
+                f"Neue Datei: {name} existiert bereits — nichts angelegt.",
+                color=SCHEME["warn"])
+            return
+        try:
+            with open(path, "w", encoding="utf-8"):
+                pass
+        except OSError as e:
+            self.console.write_line(f"Datei konnte nicht angelegt werden: {e}",
+                                    color=SCHEME["error"])
+            return
+
+        # Reiter auffrischen (neuer Editor mit Pfad landet im Cache), den
+        # neuen Reiter selektieren und kurz einordnen, wie es weitergeht.
+        self._tabs_auffrischen(ldir)
+        for i in range(self.tabs.count()):
+            editor = self.tabs.widget(i)
+            if str(editor.property("path")) == path:
+                self.tabs.setCurrentIndex(i)
+                break
+        self.console.write_line(f"== Neue Datei angelegt: {name} ==")
+        if name.endswith((".h", ".hpp")):
+            self.console.write_line(
+                f"Tipp: in {name} Deklarationen (Verträge) schreiben und mit "
+                f'#include "{name}" einbinden — siehe Thema 07-header.')
 
     # ------------------------------------------------------------ Dateien
 

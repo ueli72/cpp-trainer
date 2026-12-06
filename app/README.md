@@ -31,6 +31,7 @@ gibt `start.sh` den passenden Installationshinweis aus.
 |---|---|
 | **Baum links** | Thema anklicken → aufklappen; Lektion anklicken → laden |
 | **Tabs Mitte** | alle Dateien der Lektion (`main.cpp`, `Vector.h` …) — wird vor jeder Aktion automatisch gespeichert |
+| **„+" (rechts in der Reiterleiste)** | neue Datei in der Lektion anlegen (Name eingeben, z. B. `helfer.h`) — nur `.cpp`/`.h`/`.hpp`, wird sofort als leerer Reiter geöffnet |
 | **Kompilieren** | `./trainer build <lektion>` — Fehler landen rot in der Konsole |
 | **Testen** | `./trainer test <lektion>` — ✔ grün / ✘ rot |
 | **Starten** | kompiliert und startet das Programm mit dem im Dropdown gewählten Testfall als Eingabe |
