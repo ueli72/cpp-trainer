@@ -5,7 +5,7 @@
 Referenz-Parameter als **Rückgabekanal** nutzen: `const int&` liest
 Werte ohne Kopie, `int&` schreibt das Ergebnis direkt in die Variable
 des Aufrufers. Genau das Muster kennst du schon von
-`add(int* res, ...)` aus `10-zeiger` — hier die Referenz-Version.
+`add(int* res, ...)` aus `12-zeiger` — hier die Referenz-Version.
 
 ## Aufgabe
 

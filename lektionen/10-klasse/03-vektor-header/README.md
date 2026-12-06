@@ -1,5 +1,7 @@
 # Klasse 03 — Klasse in eigene Dateien
 
+> Grundlagen für eigene Header-Dateien (Deklaration vs. Definition, Include-Guard) stehen im Thema `07-header` — hier wenden wir das Muster auf eine Klasse an.
+
 ## Ziel
 
 Projektstruktur wie in der Praxis: **Deklaration** (Vector.h) und **Implementierung** (Vector.cpp) trennen — `main.cpp` wird dünn und macht nur noch Eingabe, Operator-Aufruf und Ausgabe.

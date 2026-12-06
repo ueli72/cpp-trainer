@@ -40,7 +40,7 @@ Nach hochzaehlen: 8
   direkt in die Variable des Aufrufers.
 - Die Zeile `int& alias = x;` im Skelett ist kein neues Kästchen —
   `alias = 99;` verändert `x`. Beobachte die erste Ausgabezeile.
-- Vergleich zu `10-zeiger`: Dort war ein Zeiger eine **Kopie der
+- Vergleich zu `12-zeiger`: Dort war ein Zeiger eine **Kopie der
   Adresse** und du hast über `*p` zugreifen müssen. Die Referenz ist
   der komfortablere Weg für dasselbe Ziel.
 
